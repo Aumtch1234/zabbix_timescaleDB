@@ -39,3 +39,14 @@ services:
       - zabbix-server
     ports:    # Port where Zabbix UI is available
       - 8080:8080
+  
+  zabbix-agent:
+    image: zabbix/zabbix-agent:ubuntu-latest
+    restart: always
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      ZBX_HOSTNAME: "docker-host"
+    depends_on:
+      - zabbix-server
+    ports:
+      - 10050:10050
