@@ -1,52 +1,77 @@
-version: '3.1'
+version: '3.8'
+
 services:
-  postgres-server:    # The Postgres Database Service
+  postgres-server:
     image: timescale/timescaledb:latest-pg17
     restart: always
-    environment:   # Username, password and database name variables
+    environment:
       POSTGRES_USER: zabbix
       POSTGRES_PASSWORD: zabbix
       POSTGRES_DB: zabbix
     command: postgres -c max_connections=300 -c shared_buffers=512MB
+    networks:
+      - zabbix-net
+    volumes:
+      - pgdata:/var/lib/postgresql/data
 
-  zabbix-server:     # The main Zabbix Server Software Service
+  zabbix-server:
     image: zabbix/zabbix-server-pgsql:ubuntu-latest
     restart: always
-    environment:   # The Postgres database value variable
+    environment:
       POSTGRES_USER: zabbix
       POSTGRES_PASSWORD: zabbix
       POSTGRES_DB: zabbix
-      ZBX_HISTORYSTORAGETYPES: log,text #Zabbix configuration variables
+      DB_SERVER_HOST: postgres-server
+      ZBX_HISTORYSTORAGETYPES: log,text
       ZBX_DBHISTTIMESCALEDB: true
     depends_on:
       - postgres-server
-    volumes:  # Volumes for scripts and related files you can add
+    volumes:
       - /usr/lib/zabbix/alertscripts:/usr/lib/zabbix/alertscripts
-  
-  zabbix-web:    # The main Zabbix web UI or interface 
+    ports:
+      - "10051:10051"
+    networks:
+      - zabbix-net
+
+  zabbix-web:
     image: zabbix/zabbix-web-nginx-pgsql:ubuntu-latest
     restart: always
-    environment:  # Postgre database variables
+    environment:
       POSTGRES_USER: zabbix
       POSTGRES_PASSWORD: zabbix
       POSTGRES_DB: zabbix
-      ZBX_SERVER_HOST: zabbix-server  # Zabbix related and Php variables
+      DB_SERVER_HOST: postgres-server
+      ZBX_SERVER_HOST: zabbix-server
       ZBX_POSTMAXSIZE: 64M
-      PHP_TZ: "Asia/Bangkok"  
+      PHP_TZ: "Asia/Bangkok"
       ZBX_MAXEXECUTIONTIME: 500
     depends_on:
       - postgres-server
       - zabbix-server
-    ports:    # Port where Zabbix UI is available
-      - 8080:8080
-  
+    ports:
+      - "8080:8080"
+    networks:
+      - zabbix-net
+
   zabbix-agent:
     image: zabbix/zabbix-agent:ubuntu-latest
     restart: always
     environment:
       ZBX_SERVER_HOST: zabbix-server
-      ZBX_HOSTNAME: "docker-host"
+      ZBX_HOSTNAME: docker-host
+      ZBX_ALLOWROOT: "1"
+      ZBX_SERVER_ACTIVE: zabbix-server  # For active checks
+      ZBX_PASSIVESERVERS: zabbix-server,172.18.0.1  # Allow both server and host
     depends_on:
       - zabbix-server
     ports:
-      - 10050:10050
+      - "10050:10050"
+    networks:
+      - zabbix-net
+
+volumes:
+  pgdata:
+
+networks:
+  zabbix-net:
+    driver: bridge
